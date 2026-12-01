@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>Rust GPU Dodge</title>
+    <title>Rust Wasm Zombie Shooter</title>
     <style>
         html, body, canvas {
             margin: 0;
@@ -19,13 +19,45 @@
     <canvas id="glcanvas" tabindex="1"></canvas>
     <script src="mq_js_bundle.js"></script>
     <script>
+        let audioCtx = null;
+
+        function playTone(freqStart, freqEnd, duration, type, vol) {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === "suspended") {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + duration);
+
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {}
+        }
+
         miniquad_add_plugin({
             register_plugin: function (importObject) {
-                importObject.env.js_save_best = function (score) {
-                    localStorage.setItem("rust_dodge_best", score.toString());
+                importObject.env.js_save_best = function (kills) {
+                    localStorage.setItem("rust_zombie_best", kills.toString());
                 };
                 importObject.env.js_load_best = function () {
-                    return parseFloat(localStorage.getItem("rust_dodge_best") || "0");
+                    return parseInt(localStorage.getItem("rust_zombie_best") || "0", 10);
+                };
+                // 0 = shoot, 1 = zombie hit, 2 = player hurt
+                importObject.env.js_play_sfx = function (id) {
+                    if (id === 0) playTone(620, 140, 0.09, "square", 0.08);
+                    else if (id === 1) playTone(180, 55, 0.12, "sawtooth", 0.12);
+                    else if (id === 2) playTone(120, 40, 0.25, "triangle", 0.2);
                 };
             }
         });
